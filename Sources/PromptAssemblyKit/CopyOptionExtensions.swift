@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - FileTreeOption Caption Extension
 public extension FileTreeOption {
-    public var caption: String {
+    var caption: String {
         switch self {
         case .none:
             return "No file tree structure"
@@ -18,7 +18,7 @@ public extension FileTreeOption {
 
 // MARK: - CodeMapUsage Caption Extension  
 public extension CodeMapUsage {
-    public var caption: String {
+    var caption: String {
         switch self {
         case .none:
             return "No code structure extraction"

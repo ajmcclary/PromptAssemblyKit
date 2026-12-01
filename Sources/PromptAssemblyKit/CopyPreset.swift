@@ -221,11 +221,11 @@ public struct PromptContextResolved: Sendable {
 public extension PromptContextResolved {
     /// Whether the resolved copy context should render an ASCII file tree.
     /// Code maps can still produce a <file_map> section independently.
-    public var rendersFileTree: Bool {
+    var rendersFileTree: Bool {
         includeFileTree && fileTreeMode != .none
     }
     
-    public var effectiveFileTreeMode: FileTreeOption {
+    var effectiveFileTreeMode: FileTreeOption {
         rendersFileTree ? fileTreeMode : .none
     }
 }
