@@ -41,6 +41,16 @@ final class PromptAssemblyBuilderTests: XCTestCase {
 		XCTAssertEqual(out, "a\nb\n")
 	}
 
+	func testSnippetEndingInCRLFGainsNoExtraNewline() {
+		let out = PromptAssemblyBuilder.build(
+			order: [.fileMap, .userInstructions],
+			disabled: [],
+			duplicateUserInstructionsAtTop: true,
+			snippets: [.fileMap: "a\r\n", .userInstructions: "b\r\n"]
+		)
+		XCTAssertEqual(out, "b\r\na\r\nb\r\n")
+	}
+
 	func testPromptSectionRawValuesArePinned() {
 		// Persisted in UserDefaults — renaming a case is a data migration.
 		XCTAssertEqual(
