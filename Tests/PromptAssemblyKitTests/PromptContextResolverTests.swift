@@ -124,6 +124,26 @@ final class PromptContextResolverTests: XCTestCase {
 		XCTAssertNil(reviewResolved.xmlFormat)
 	}
 
+	func testManualCustomFlavorDecidesXMLFormatFallback() {
+		func xmlFormat(_ preset: CopyPreset, _ custom: CopyCustomizations?) -> ApplyPromptFormat? {
+			PromptContextResolver.resolve(preset: preset, custom: custom, ui: ui(xml: .whole)).xmlFormat
+		}
+		let manual = BuiltInCopyPresets.manual
+		XCTAssertEqual(xmlFormat(manual, CopyCustomizations(systemPromptFlavor: .codeEditDiff)), .whole)
+		XCTAssertEqual(
+			xmlFormat(manual, CopyCustomizations(xmlFormat: .diff, systemPromptFlavor: .codeEditDiff)), .diff
+		)
+		XCTAssertNil(xmlFormat(manual, nil))
+
+		// A customization that replaces a code-edit flavor also drops its format.
+		var codeEditManual = manual
+		codeEditManual.systemPromptFlavor = .codeEditDiff
+		XCTAssertNil(xmlFormat(codeEditManual, CopyCustomizations(systemPromptFlavor: .review)))
+
+		// Other presets still ignore customizations.
+		XCTAssertNil(xmlFormat(BuiltInCopyPresets.standard, CopyCustomizations(systemPromptFlavor: .codeEditDiff)))
+	}
+
 	func testMCPMetadataInferredFromMCPFlavors() {
 		var mcp = BuiltInCopyPresets.standard
 		mcp.systemPromptFlavor = .mcpAgent

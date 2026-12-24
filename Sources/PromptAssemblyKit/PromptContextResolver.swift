@@ -72,11 +72,11 @@ public enum PromptContextResolver {
 		var xmlFormat = effectiveCustom?.xmlFormat ?? preset.xmlFormat
 		let desiredSystemPromptFlavor = effectiveCustom?.systemPromptFlavor ?? preset.systemPromptFlavor
 
-		// If a preset carries a code-edit system flavor but no explicit XML
+		// If the effective system flavor is a code edit but there is no explicit XML
 		// format (e.g., "Manual (XML)"), adopt the user's current XML
 		// clipboard preference so we produce the XML-structured clipboard and
 		// keep edit prompts out of meta.
-		if xmlFormat == nil, let flavor = preset.systemPromptFlavor {
+		if xmlFormat == nil, let flavor = desiredSystemPromptFlavor {
 			switch flavor {
 			case .codeEditDiff, .codeEditWhole:
 				// Honor the Diff view's XML copy setting (Diff/Whole/Architect)
