@@ -17,8 +17,8 @@ the caller.
   prompts, user instructions) and `PromptAssemblyBuilder`, which joins caller-rendered snippets
   in a given order with optional disabled sections and an optional duplicate of the user
   instructions at the top. `PromptAssemblyBuilder.defaultSectionOrder` is the standard order.
-- **Copy presets** — `CopyPreset` (each field optional: `nil` means "use the current UI
-  state"), `CopyPresetKind`, and `BuiltInCopyPresets` (`standard`, `plan`, `manual`,
+- **Copy presets** — `CopyPreset` (a `nil` behavior field falls back to a default or the
+  current UI state), `CopyPresetKind`, and `BuiltInCopyPresets` (`standard`, `plan`, `manual`,
   `codeReview`, `mcpAgent`, ... with stable UUIDs; lookup by kind or ID).
 - **Customization** — `CopyCustomizations` (per-workspace overrides, applied only to the Manual
   preset) and `CopyPresetOverrides` (user edits to a built-in, `trimmed(against:)` to keep only
@@ -105,6 +105,54 @@ let (library, added) = PromptLibraryCodec.mergeExternalPrompts(
     current: [], external: try PromptLibraryCodec.decodeExports(shared)
 )
 ```
+
+### Inherited, empty and disabled values
+
+`nil` inherits; an explicit value such as `false`, `[]` or `GitInclusion.none` does not. This
+example applies a user's saved override to the built-in Review preset, then assembles the prompt:
+
+```swift
+import PromptAssemblyKit
+
+func reviewPrompt(applying overrides: CopyPresetOverrides) -> String {
+    // The package stores overrides; applying them to the preset is up to you.
+    var preset = BuiltInCopyPresets.codeReview  // gitInclusion: .selected
+    if let git = overrides.gitInclusion { preset.gitInclusion = git }
+
+    let resolved = PromptContextResolver.resolve(
+        preset: preset, custom: nil,
+        ui: PromptContextResolver.UIDefaults(
+            xmlCopyPromptFormat: .diff, fileTreeOption: .auto, codeMapUsage: .auto,
+            gitInclusion: .complete, codeMapsGloballyDisabled: false
+        )
+    )
+
+    var snippets: [PromptSection: String] = [.metaPrompts: "Look for regressions."]
+    if resolved.includeUserPrompt { snippets[.userInstructions] = "Check the constant." }
+    if resolved.includeFiles { snippets[.fileContents] = "let answer = 42\n" }
+    if resolved.gitInclusion != .none { snippets[.gitDiff] = "+let answer = 42" }
+
+    return PromptAssemblyBuilder.build(
+        order: PromptAssemblyBuilder.defaultSectionOrder, disabled: [.metaPrompts],
+        duplicateUserInstructionsAtTop: false, snippets: snippets
+    )
+}
+
+var overrides = CopyPresetOverrides.empty(for: BuiltInCopyPresets.codeReview.id)
+let inherited = reviewPrompt(applying: overrides)
+// "let answer = 42\n+let answer = 42\nCheck the constant.\n"
+
+overrides.gitInclusion = GitInclusion.none  // a bare `.none` would be nil, and inherit
+let withoutDiff = reviewPrompt(applying: overrides)
+// "let answer = 42\nCheck the constant.\n"
+```
+
+- **Order** comes from `order`, not from the snippets dictionary.
+- **Separators:** a snippet gets a trailing newline only if it lacks one. No blank lines are added.
+- **Skipped sections:** the meta prompt has text but is disabled, so it leaves no gap. Missing and
+  `""` snippets are skipped too; a whitespace-only snippet is not.
+- **Saved overrides:** a `nil` field's key is omitted, and `GitInclusion.none` is saved as
+  `"none"`. Call `trimmed(against:)` before saving to drop values that match the preset.
 
 ## Requirements
 

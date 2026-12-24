@@ -2,7 +2,19 @@ import Foundation
 
 /// Stores user overrides for built-in copy presets
 /// Only non-nil fields represent changes from the base preset
+///
+/// Start from ``empty(for:)`` and set the fields the user changed. This package
+/// stores overrides but does not apply them: before resolving, copy each non-nil
+/// field onto the base ``CopyPreset`` yourself. For per-workspace changes to the
+/// Manual preset, use ``CopyCustomizations``, which the resolver does apply.
+///
+/// `nil` means "keep the preset's value", so an override cannot reset a field to
+/// `nil`. To turn something off, store an explicit value: `false`, `[]` or
+/// `GitInclusion.none` (a bare `.none` would be `nil`).
+///
+/// When encoded, a `nil` field's key is omitted; a missing key decodes as `nil`.
 public struct CopyPresetOverrides: Codable, Equatable, Sendable {
+    /// The ID of the preset these overrides belong to.
     public let presetID: UUID
     public var includeFiles: Bool?
     public var includeUserPrompt: Bool?
@@ -15,6 +27,8 @@ public struct CopyPresetOverrides: Codable, Equatable, Sendable {
     public var systemPromptFlavor: SystemPromptFlavor?
     public var storedPromptIds: [UUID]?
     public var includeMCPMetadata: Bool?
+    /// When the user last changed the overrides. The caller sets this; nothing
+    /// here updates it, and ``isEmpty`` ignores it.
     public var updatedAt: Date?
     
     private enum CodingKeys: String, CodingKey {
@@ -34,6 +48,8 @@ public struct CopyPresetOverrides: Codable, Equatable, Sendable {
     }
     
     /// Returns true if no overrides are set
+    ///
+    /// Explicit `false`, `[]` and `GitInclusion.none` values count as set.
     public var isEmpty: Bool {
         includeFiles == nil &&
         includeUserPrompt == nil &&
@@ -49,6 +65,13 @@ public struct CopyPresetOverrides: Codable, Equatable, Sendable {
     }
     
     /// Returns a copy with only fields that differ from the base preset
+    ///
+    /// Use this before saving. A trimmed field goes back to inheriting, so it
+    /// follows the preset if a later release changes the preset's value.
+    /// ``updatedAt`` is kept.
+    ///
+    /// - Parameter base: The unmodified preset identified by ``presetID``. The
+    ///   IDs are not compared, so passing the right preset is up to the caller.
     public func trimmed(against base: CopyPreset) -> CopyPresetOverrides {
         var trimmed = self
         

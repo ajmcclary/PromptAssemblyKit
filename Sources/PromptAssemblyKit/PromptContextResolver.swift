@@ -5,14 +5,23 @@ import Foundation
 /// and current UI defaults into a `PromptContextResolved`. Hoisted from
 /// PromptViewModel so the resolution matrix is testable without the app.
 /// PromptViewModel keeps name-stable wrappers that supply `UIDefaults`.
+///
+/// Every function is pure and can be called from any isolation domain.
 public enum PromptContextResolver {
 	/// The current UI fallbacks the resolver merges against. The app maps its
 	/// git UI mode (GitDiffInclusionMode) to `GitInclusion` at the boundary.
 	public struct UIDefaults: Sendable {
+		/// Used only when the preset has a code-edit system prompt flavor and
+		/// nothing sets an XML format.
 		public var xmlCopyPromptFormat: ApplyPromptFormat
+		/// Used when neither the customizations nor the preset set a tree mode.
 		public var fileTreeOption: FileTreeOption
+		/// Always used for the Manual preset; otherwise used when the preset does
+		/// not set a usage.
 		public var codeMapUsage: CodeMapUsage
+		/// Used only for the Manual preset, when nothing else sets an inclusion.
 		public var gitInclusion: GitInclusion
+		/// When `true`, code maps resolve to ``CodeMapUsage/none`` for every preset.
 		public var codeMapsGloballyDisabled: Bool
 
 		public init(
@@ -30,6 +39,11 @@ public enum PromptContextResolver {
 		}
 	}
 
+	/// Picks the code-map usage: the global switch wins, then the UI value for
+	/// the Manual preset, or the preset's value and then the UI value for others.
+	///
+	/// `customCodeMapUsage` is ignored: the Manual preset deliberately follows the
+	/// UI value instead of a stored customization.
 	public static func resolveCopyCodeMapUsage(
 		isManualPreset: Bool,
 		customCodeMapUsage: CodeMapUsage?,
@@ -44,6 +58,12 @@ public enum PromptContextResolver {
 		return presetCodeMapUsage ?? uiCodeMapUsage
 	}
 
+	/// Picks the git inclusion: `custom`, then `preset`, then `uiFallback` for the
+	/// Manual preset or ``GitInclusion/none`` for others.
+	///
+	/// `custom` is honored here for any preset; ``resolve(preset:custom:ui:)`` is
+	/// what limits customizations to Manual. Pass `GitInclusion.none` to turn the
+	/// diff off, because a bare `.none` is `nil` and falls through.
 	public static func mapGitInclusion(
 		custom: GitInclusion?,
 		preset: GitInclusion?,
@@ -61,6 +81,20 @@ public enum PromptContextResolver {
 	/// Central resolver that merges a preset with working customizations and
 	/// current UI defaults. Manual preset is the only place where per-workspace
 	/// overrides apply.
+	///
+	/// For most fields the first non-nil value wins: customization, then preset,
+	/// then the fallback documented on the ``CopyPreset`` field. An explicit
+	/// `false` or `GitInclusion.none` therefore stops the fallback, while `nil`
+	/// lets it through. Two customizations are not used here:
+	/// ``CopyCustomizations/codeMapUsage``, because Manual follows the UI value,
+	/// and ``CopyCustomizations/selectedPromptIDs``.
+	///
+	/// - Parameters:
+	///   - preset: The preset to resolve. Apply any ``CopyPresetOverrides`` to it
+	///     first; they are not looked up here.
+	///   - custom: Workspace customizations. Ignored unless `preset` is Manual,
+	///     by kind or by ID.
+	///   - ui: The current UI values to fall back to.
 	public static func resolve(
 		preset: CopyPreset,
 		custom: CopyCustomizations?,
@@ -142,6 +176,9 @@ public enum PromptContextResolver {
 		)
 	}
 
+	/// Returns `cfg` with code maps turned off when `globallyDisabled` is `true`,
+	/// and unchanged otherwise. Use it on a context built without
+	/// ``resolve(preset:custom:ui:)``, which already applies the switch.
 	public static func applyingGlobalCodeMapOverride(
 		_ cfg: PromptContextResolved,
 		globallyDisabled: Bool
@@ -154,7 +191,7 @@ public enum PromptContextResolver {
 
 	/// Returns a copy of `cfg` with `codeMapUsage` overridden when provided.
 	/// Used by context builder to normalize selection to `.auto` mode without
-	/// affecting the user's preset.
+	/// affecting the user's preset. `globallyDisabled` wins over `override`.
 	public static func withCodeMapUsageOverride(
 		_ cfg: PromptContextResolved,
 		override: CodeMapUsage?,

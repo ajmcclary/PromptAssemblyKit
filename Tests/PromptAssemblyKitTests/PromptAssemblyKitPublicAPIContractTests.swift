@@ -95,4 +95,69 @@ final class PromptAssemblyKitPublicAPIContractTests: XCTestCase {
 		XCTAssertTrue(CopyPresetOverrides.empty(for: BuiltInCopyPresets.manual.id).isEmpty)
 		XCTAssertNil(GitInclusion.fromMCPScope("bogus"))
 	}
+
+	// MARK: - Preset overrides through to the assembled prompt
+
+	/// Same calls as the README's "Inherited, empty and disabled values"
+	/// example. Keep the two in step.
+	private func reviewPrompt(applying overrides: CopyPresetOverrides) -> String {
+		var preset = BuiltInCopyPresets.codeReview
+		if let git = overrides.gitInclusion { preset.gitInclusion = git }
+
+		let resolved = PromptContextResolver.resolve(
+			preset: preset, custom: nil,
+			ui: PromptContextResolver.UIDefaults(
+				xmlCopyPromptFormat: .diff, fileTreeOption: .auto, codeMapUsage: .auto,
+				gitInclusion: .complete, codeMapsGloballyDisabled: false
+			)
+		)
+
+		var snippets: [PromptSection: String] = [.metaPrompts: "Look for regressions."]
+		if resolved.includeUserPrompt { snippets[.userInstructions] = "Check the constant." }
+		if resolved.includeFiles { snippets[.fileContents] = "let answer = 42\n" }
+		if resolved.gitInclusion != .none { snippets[.gitDiff] = "+let answer = 42" }
+
+		return PromptAssemblyBuilder.build(
+			order: PromptAssemblyBuilder.defaultSectionOrder, disabled: [.metaPrompts],
+			duplicateUserInstructionsAtTop: false, snippets: snippets
+		)
+	}
+
+	func testReadmeOverrideExampleProducesDocumentedPrompts() {
+		var overrides = CopyPresetOverrides.empty(for: BuiltInCopyPresets.codeReview.id)
+		XCTAssertEqual(
+			reviewPrompt(applying: overrides),
+			"let answer = 42\n+let answer = 42\nCheck the constant.\n"
+		)
+
+		overrides.gitInclusion = GitInclusion.none
+		XCTAssertEqual(
+			reviewPrompt(applying: overrides),
+			"let answer = 42\nCheck the constant.\n"
+		)
+	}
+
+	/// Trimming and persisting must keep an explicit "none" or `[]` distinct
+	/// from an omitted field, and drop only values equal to the base preset.
+	func testExplicitEmptyOverridesSurviveTrimmingAndPersistence() throws {
+		let base = BuiltInCopyPresets.codeReview
+		var overrides = CopyPresetOverrides.empty(for: base.id)
+		overrides.gitInclusion = GitInclusion.none
+		overrides.storedPromptIds = []
+		overrides.includeFiles = base.includeFiles
+
+		let trimmed = overrides.trimmed(against: base)
+		XCTAssertFalse(trimmed.isEmpty)
+
+		let data = try JSONEncoder().encode(trimmed)
+		let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+		XCTAssertEqual(Set(object.keys), ["presetID", "gitInclusion", "storedPromptIds"])
+		XCTAssertEqual(object["gitInclusion"] as? String, "none")
+
+		let decoded = try JSONDecoder().decode(CopyPresetOverrides.self, from: data)
+		XCTAssertEqual(decoded, trimmed)
+		XCTAssertEqual(decoded.gitInclusion, GitInclusion.none)
+		XCTAssertEqual(decoded.storedPromptIds, [])
+		XCTAssertNil(decoded.includeFiles)
+	}
 }
