@@ -97,6 +97,24 @@ final class PromptContextResolverTests: XCTestCase {
 		XCTAssertEqual(manual.codeMapUsage, .none)
 	}
 
+	func testManualExplicitNoneStopsUIFallbackWhileOmittedInherits() {
+		let defaults = ui(fileTree: .files, git: .complete)
+
+		let omitted = PromptContextResolver.resolve(
+			preset: BuiltInCopyPresets.manual, custom: CopyCustomizations(), ui: defaults
+		)
+		XCTAssertEqual(omitted.gitInclusion, .complete)
+		XCTAssertEqual(omitted.effectiveFileTreeMode, .files)
+
+		let explicit = PromptContextResolver.resolve(
+			preset: BuiltInCopyPresets.manual,
+			custom: CopyCustomizations(fileTreeMode: FileTreeOption.none, gitInclusion: GitInclusion.none),
+			ui: defaults
+		)
+		XCTAssertEqual(explicit.gitInclusion, .none)
+		XCTAssertFalse(explicit.rendersFileTree)
+	}
+
 	func testIncludeFlagsDefaultTrue() {
 		let resolved = PromptContextResolver.resolve(
 			preset: BuiltInCopyPresets.manual,

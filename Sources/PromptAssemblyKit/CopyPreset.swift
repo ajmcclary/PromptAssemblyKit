@@ -18,16 +18,33 @@ public enum CopyPresetKind: String, Codable, CaseIterable, Sendable {
 }
 
 /// How to include git diff in the copy
+///
+/// Raw values are persisted.
+///
+/// - Important: When assigning to an optional field such as
+///   ``CopyPreset/gitInclusion``, spell the case `GitInclusion.none`. A bare
+///   `.none` means `Optional.none`, so the field inherits instead of turning
+///   the diff off. ``FileTreeOption`` and ``CodeMapUsage`` have the same
+///   pitfall.
 public enum GitInclusion: String, Codable, CaseIterable, Sendable {
+    /// Leave the diff out. This is an explicit choice, unlike a `nil` field.
     case none
+    /// Include the diff for the caller's selected files only.
     case selected
+    /// Include the whole diff, whatever is selected.
     case complete
 }
 
 // MARK: - Copy Preset Model
 
 /// Copy preset describes behavior at a high level.
-/// Some fields are optional overrides; unspecified means "use current workspace/UI state".
+/// Some fields are optional; `nil` means the preset has no opinion, and
+/// ``PromptContextResolver/resolve(preset:custom:ui:)`` supplies the value. The
+/// fallback depends on the field, and is noted on each one below.
+///
+/// When encoded, a `nil` field's key is omitted. A missing key and a JSON `null`
+/// both decode as `nil`; an unrecognized enum raw value throws.
+///
 /// `Sendable`: every stored property is an immutable-by-value Foundation or
 /// standard-library value (`UUID`, `String`, `Bool`, `[UUID]`, and this
 /// module's raw-value enums). There is no reference storage and no
@@ -41,23 +58,40 @@ public struct CopyPreset: Identifiable, Equatable, Sendable {
     public let icon: String?               // e.g. "🏗️", "📝", "⚡", etc.
     public let isBuiltIn: Bool
     
-    // Behavior flags - nil means use current UI state
+    // Behavior flags
+    /// Whether to include file contents. `nil` resolves to `true`.
     public var includeFiles: Bool?
+    /// Whether to include the user's instructions. `nil` resolves to `true`.
     public var includeUserPrompt: Bool?
+    /// Whether to include stored (meta) prompts. `nil` resolves to `true`.
     public var includeMetaPrompts: Bool?
+    /// Whether to include a file tree. `nil` resolves to `true`, but
+    /// ``fileTreeMode`` can still turn the tree off.
     public var includeFileTree: Bool?
     
-    // Content shaping - nil means use current UI state
-    public var xmlFormat: ApplyPromptFormat?       // nil for none; else .diff/.whole/.architect
-    public var fileTreeMode: FileTreeOption?       // overrides PromptViewModel.fileTreeOption
-    public var codeMapUsage: CodeMapUsage?         // overrides PromptViewModel.codeMapUsage
-    public var gitInclusion: GitInclusion?         // git diff policy
+    // Content shaping
+    /// The XML edit format. `nil` resolves to no XML block, unless a code-edit
+    /// system prompt flavor applies; then the UI's format is used.
+    public var xmlFormat: ApplyPromptFormat?
+    /// Which files the tree shows. `nil` uses the UI value.
+    public var fileTreeMode: FileTreeOption?
+    /// How code maps are used. `nil` uses the UI value.
+    public var codeMapUsage: CodeMapUsage?
+    /// Which git diff to include. `nil` uses the UI value for the Manual preset
+    /// and resolves to ``GitInclusion/none`` for every other preset.
+    public var gitInclusion: GitInclusion?
     
     // Special prompt/system behaviors
-    public var systemPromptFlavor: SystemPromptFlavor? // For specialized system prompts
-    public var storedPromptIds: [UUID]?                // IDs of stored prompts to include
-    public var notes: String?                          // Additional notes for user reference
-    public var includeMCPMetadata: Bool?               // Include MCP metadata block (window/tab info)
+    /// The specialized system prompt to use, or `nil` for none.
+    public var systemPromptFlavor: SystemPromptFlavor?
+    /// IDs of stored prompts to include. The resolver passes this through
+    /// unchanged, so `nil` (unspecified) and `[]` (explicitly none) stay distinct.
+    public var storedPromptIds: [UUID]?
+    /// Additional notes for user reference. Not part of the resolved context.
+    public var notes: String?
+    /// Whether to include the MCP metadata block (window/tab info). `nil` is
+    /// inferred from the resolved system prompt flavor.
+    public var includeMCPMetadata: Bool?
     
     // MARK: - Initializer
     public init(
@@ -176,20 +210,34 @@ extension CopyPreset: Codable {
 
 /// A resolved, runtime config after merging preset + workspace overrides + capability checks.
 /// Used by both copy and chat prompt builders.
+///
+/// This says what to render; it holds no text. The caller renders a snippet for
+/// each included part and passes the snippets to
+/// ``PromptAssemblyBuilder/build(order:disabled:duplicateUserInstructionsAtTop:snippets:)``.
+/// The builder never sees this value, so leaving a part out means not supplying
+/// its snippet, or disabling its section.
 public struct PromptContextResolved: Sendable {
     public var includeFiles: Bool
     public var includeUserPrompt: Bool
     public var includeMetaPrompts: Bool
+    /// The include flag alone. Check ``rendersFileTree`` before rendering a tree.
     public var includeFileTree: Bool
     
-    public var xmlFormat: ApplyPromptFormat?      // nil => no XML block
+    /// The XML edit format, or `nil` for no XML block.
+    public var xmlFormat: ApplyPromptFormat?
+    /// The requested mode, even when ``includeFileTree`` is `false`. See
+    /// ``effectiveFileTreeMode``.
     public var fileTreeMode: FileTreeOption
     public var codeMapUsage: CodeMapUsage
     public var gitInclusion: GitInclusion
     
     public var systemPromptFlavor: SystemPromptFlavor?
-    public var storedPromptIds: [UUID]?           // IDs of stored prompts to include
-    public var includeMCPMetadata: Bool           // Include MCP metadata block (window/tab info)
+    /// The preset's stored prompt IDs, passed through unchanged; `nil` means the
+    /// preset did not specify any. ``CopyCustomizations/selectedPromptIDs`` is not
+    /// merged in.
+    public var storedPromptIds: [UUID]?
+    /// Whether to include the MCP metadata block (window/tab info).
+    public var includeMCPMetadata: Bool
 
     public init(
         includeFiles: Bool,
@@ -220,11 +268,12 @@ public struct PromptContextResolved: Sendable {
 
 public extension PromptContextResolved {
     /// Whether the resolved copy context should render an ASCII file tree.
-    /// Code maps can still produce a <file_map> section independently.
+    /// Code maps can still produce a `<file_map>` section independently.
     var rendersFileTree: Bool {
         includeFileTree && fileTreeMode != .none
     }
     
+    /// ``fileTreeMode``, or ``FileTreeOption/none`` when no tree should be rendered.
     var effectiveFileTreeMode: FileTreeOption {
         rendersFileTree ? fileTreeMode : .none
     }
