@@ -39,6 +39,7 @@ public struct PromptAssemblyBuilder: Sendable {
 		var out = ""
 		// optional first User Instructions block
 		if duplicateUserInstructionsAtTop,
+		!disabled.contains(.userInstructions),
 		let user = snippets[.userInstructions],
 		user.isEmpty == false {
 			out += user.hasSuffix("\n") ? user : (user + "\n")

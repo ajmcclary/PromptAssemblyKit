@@ -31,6 +31,16 @@ final class PromptAssemblyBuilderTests: XCTestCase {
 		XCTAssertEqual(out, "instructions\nTREE\ninstructions\n")
 	}
 
+	func testDisabledUserInstructionsAreNotDuplicatedAtTop() {
+		let out = PromptAssemblyBuilder.build(
+			order: [.fileMap, .userInstructions],
+			disabled: [.userInstructions],
+			duplicateUserInstructionsAtTop: true,
+			snippets: [.fileMap: "TREE", .userInstructions: "GO"]
+		)
+		XCTAssertEqual(out, "TREE\n")
+	}
+
 	func testEachSnippetGainsTrailingNewlineOnlyWhenMissing() {
 		let out = PromptAssemblyBuilder.build(
 			order: [.fileMap, .fileContents],
