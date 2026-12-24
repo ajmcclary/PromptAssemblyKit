@@ -42,13 +42,13 @@ public struct PromptAssemblyBuilder: Sendable {
 		!disabled.contains(.userInstructions),
 		let user = snippets[.userInstructions],
 		user.isEmpty == false {
-			out += user.hasSuffix("\n") ? user : (user + "\n")
+			out += endsInNewline(user) ? user : (user + "\n")
 		}
 		
 		for section in order where !disabled.contains(section) {
 			guard let snip = snippets[section], snip.isEmpty == false else { continue }
 			out += snip
-			if !snip.hasSuffix("\n") { out += "\n" }
+			if !endsInNewline(snip) { out += "\n" }
 		}
 		return out
 	}
@@ -63,5 +63,11 @@ public struct PromptAssemblyBuilder: Sendable {
 							  disabled: disabled,
 							duplicateUserInstructionsAtTop: duplicateUserInstructionsAtTop,
 							  snippets: snippets).build()
+	}
+
+	/// Compares bytes because "\r\n" is a single `Character`, so
+	/// `hasSuffix("\n")` is false for text that ends in CRLF.
+	private func endsInNewline(_ text: String) -> Bool {
+		text.utf8.last == UInt8(ascii: "\n")
 	}
 }
