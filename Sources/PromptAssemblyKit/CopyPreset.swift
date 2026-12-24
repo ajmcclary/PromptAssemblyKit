@@ -70,8 +70,8 @@ public struct CopyPreset: Identifiable, Equatable, Sendable {
     public var includeFileTree: Bool?
     
     // Content shaping
-    /// The XML edit format. `nil` resolves to no XML block, unless
-    /// ``systemPromptFlavor`` is a code-edit flavor; then the UI's format is used.
+    /// The XML edit format. `nil` resolves to no XML block, unless a code-edit
+    /// system prompt flavor applies; then the UI's format is used.
     public var xmlFormat: ApplyPromptFormat?
     /// Which files the tree shows. `nil` uses the UI value.
     public var fileTreeMode: FileTreeOption?

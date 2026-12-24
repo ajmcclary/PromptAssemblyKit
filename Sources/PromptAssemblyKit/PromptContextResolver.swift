@@ -11,8 +11,8 @@ public enum PromptContextResolver {
 	/// The current UI fallbacks the resolver merges against. The app maps its
 	/// git UI mode (GitDiffInclusionMode) to `GitInclusion` at the boundary.
 	public struct UIDefaults: Sendable {
-		/// Used only when the preset has a code-edit system prompt flavor and
-		/// nothing sets an XML format.
+		/// Used only when a code-edit system prompt flavor applies and nothing
+		/// sets an XML format.
 		public var xmlCopyPromptFormat: ApplyPromptFormat
 		/// Used when neither the customizations nor the preset set a tree mode.
 		public var fileTreeOption: FileTreeOption
